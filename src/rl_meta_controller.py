@@ -98,10 +98,15 @@ def evaluate_policy_episode(
     num_steps: int = 15,
     dt: float = 0.005,
     push_time_window: tuple[float, float] = (1.6, 1.7),
+    use_drs_compensation: bool = True,
 ) -> dict:
     """
     Simulates one episode on a swaying, pitching support surface with impulsive push and payload.
     Returns total RL reward, survival status, and full state trajectories.
+
+    use_drs_compensation=False gives the static-ALIP baseline (planner assumes a still floor).
+    "com_deck" is the CoM position in the deck frame: stance-foot position on the deck
+    (accumulated from the commanded steps) plus the CoM offset from that foot.
     """
     planner = ALIPDRSPlanner(mass=46.1, nom_height=0.9, nom_t_step=0.4, step_width=0.2)
     primitives = BiomechanicalRecoveryPrimitives(mass=46.1, nom_height=0.9)
@@ -126,6 +131,8 @@ def evaluate_policy_episode(
     fell = False
     t_curr = 0.0
     t_hist, x_hist, y_hist, imu_hist = [], [], [], []
+    foot_deck = np.zeros(2)
+    com_deck_hist = []
 
     for k in range(num_steps):
         t_start = t_curr
@@ -181,6 +188,7 @@ def evaluate_policy_episode(
             x_hist.append(x_state.copy())
             y_hist.append(y_state.copy())
             imu_hist.append(theta_imu.copy())
+            com_deck_hist.append(foot_deck + np.array([x_state[0], y_state[0]]))
 
             # Fall termination conditions with shaped survival penalty
             if abs(x_state[0]) > 0.42 or abs(y_state[0]) > 0.42 or np.max(np.abs(theta_imu)) > 0.70:
@@ -210,12 +218,13 @@ def evaluate_policy_episode(
             vx_des=vx_des,
             next_support_foot=next_foot,
             vel_func=surface.velocity,
-            use_drs_compensation=True,
+            use_drs_compensation=use_drs_compensation,
             meta_mods=meta_mods,
         )
 
         x_state = x_minus + np.array([-u_x, 0.0])
         y_state = y_minus + np.array([-u_y, 0.0])
+        foot_deck = foot_deck + np.array([u_x, u_y])
         support_foot = next_foot
 
     return {
@@ -226,6 +235,7 @@ def evaluate_policy_episode(
         "x": np.array(x_hist),
         "y": np.array(y_hist),
         "imu": np.array(imu_hist),
+        "com_deck": np.array(com_deck_hist),
     }
 
 

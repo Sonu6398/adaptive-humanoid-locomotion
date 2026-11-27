@@ -1,0 +1,5 @@
+controller,fell,time_walked_s,left_walkway_at_s,rms_lateral_m,max_lateral_m,rms_forward_m
+Static ALIP (no DRS),False,16.00,1.15,0.2563,0.5137,2.2207
+Fixed ALIP-DRS,False,16.00,1.22,0.1802,0.3876,0.8492
+Hand-tuned reflexes,True,1.16,,0.0850,0.1375,0.0683
+RL meta-controller,False,16.00,,0.0903,0.2019,0.3202

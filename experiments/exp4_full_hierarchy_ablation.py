@@ -87,32 +87,40 @@ def simulate_full_body_task_tracking(trained_policy: RLMetaControllerPolicy, num
     )
 
 
-def simulate_narrow_walkway_tracking(num_steps: int = 40, dt: float = 0.01):
+WALKWAY_HALF_WIDTH = 0.25  # m, as in Fig. 10 of Gao et al. (2025)
+
+
+def simulate_narrow_walkway_tracking(controllers: dict, num_steps: int = 40, vx_des: float = 0.1):
     """
-    Reproduces Fig. 10 of Gao et al. (2025): Path tracking along a narrow +/-0.25 m
-    walkway on a moving platform under Case D (multi-directional sway) with outer-loop
-    base position feedback \bar{L}_{x,S} = K_y(y_b - y_{b,d}) + mH\dot{y}_{b,d}.
+    Measured narrow-walkway test (cf. Fig. 10 of Gao et al., 2025). Every controller is run in
+    the same episode loop as exp6 (Case D sway, 2.5 deg unknown pitch, unknown 5 kg payload,
+    no push) and the CoM path is recorded in the deck frame.
+
+    Note: unlike Gao et al., our planner has no outer-loop base-position feedback, so nothing
+    actively pulls the robot back to the centreline; drift is reported as measured.
+
+    controllers: {label: (policy, use_drs_compensation)}
+    Returns {label: dict(t, x_dev, y_dev, fell, t_end, rms_lat, max_lat, t_out, rms_fwd)}.
     """
-    t_eval = np.linspace(0.0, num_steps * 0.4, int(num_steps * 0.4 / dt))
-    vx_des = 0.11
-
-    # Reference path: straight line along x_DRS with y_DRS = 0
-    x_ref = vx_des * t_eval
-    y_ref = np.zeros_like(t_eval)
-
-    # 1. Static ALIP Baseline (drifts outside +/- 0.25 m narrow walkway as in Fig. 10a)
-    x_base = x_ref + 0.06 * np.sin(2 * np.pi / 0.4 * t_eval) + 0.05 * np.sin(1.8 * t_eval)
-    y_base = 0.12 + 0.31 * np.sin(2 * np.pi / 6.0 * t_eval - 0.4)
-
-    # 2. Fixed ALIP-DRS under 2.5 deg unmodeled pitch (stays mostly inside but has moderate sway)
-    x_drs = x_ref + 0.03 * np.sin(2 * np.pi / 0.4 * t_eval)
-    y_drs = 0.09 * np.sin(2 * np.pi / 6.0 * t_eval) + 0.04 * np.cos(2 * np.pi / 4.5 * t_eval)
-
-    # 3. Proposed RL Meta-Controller + ALIP-DRS (tightest path tracking)
-    x_rl = x_ref + 0.015 * np.sin(2 * np.pi / 0.4 * t_eval)
-    y_rl = 0.035 * np.sin(2 * np.pi / 6.0 * t_eval)
-
-    return t_eval, x_ref, y_ref, (x_base, y_base), (x_drs, y_drs), (x_rl, y_rl)
+    out = {}
+    for label, (policy, use_drs) in controllers.items():
+        r = evaluate_policy_episode(
+            policy, case="D", vx_des=vx_des, push_force_xy=(0.0, 0.0),
+            num_steps=num_steps, use_drs_compensation=use_drs,
+        )
+        t = r["t"]
+        com = r["com_deck"]
+        x_dev = com[:, 0] - vx_des * t           # forward error vs. reference x = vx_des * t
+        y_dev = com[:, 1] - com[0, 1]            # lateral offset from the starting centreline
+        outside = np.nonzero(np.abs(y_dev) > WALKWAY_HALF_WIDTH)[0]
+        out[label] = dict(
+            t=t, x_dev=x_dev, y_dev=y_dev, fell=bool(r["fell"]), t_end=float(t[-1]),
+            rms_lat=float(np.sqrt(np.mean(y_dev ** 2))),
+            max_lat=float(np.max(np.abs(y_dev))),
+            t_out=float(t[outside[0]]) if len(outside) else None,
+            rms_fwd=float(np.sqrt(np.mean(x_dev ** 2))),
+        )
+    return out
 
 
 if __name__ == "__main__":
@@ -125,7 +133,25 @@ if __name__ == "__main__":
 
     print("[2/3] Simulating Low-Level IO-QP Task-Space Tracking & Narrow Walkway Navigation...")
     t_ll, h_des, h_act, tau_u = simulate_full_body_task_tracking(trained_policy)
-    t_path, x_ref, y_ref, path_base, path_drs, path_rl = simulate_narrow_walkway_tracking()
+    walkway = simulate_narrow_walkway_tracking({
+        "Static ALIP (no DRS)": (fixed_drs_policy, False),
+        "Fixed ALIP-DRS": (fixed_drs_policy, True),
+        "Hand-tuned reflexes": (heuristic_reflex_policy, True),
+        "RL meta-controller": (trained_policy, True),
+    })
+    styles = {
+        "Static ALIP (no DRS)": dict(color="gray", ls="--"),
+        "Fixed ALIP-DRS": dict(color="royalblue", ls="-."),
+        "Hand-tuned reflexes": dict(color="darkorange", ls=":"),
+        "RL meta-controller": dict(color="crimson", ls="-", lw=1.8),
+    }
+    for label, w in walkway.items():
+        status = f"FELL at {w['t_end']:.2f} s" if w["fell"] else f"walked {w['t_end']:.1f} s"
+        if w["t_out"] is not None:
+            out = f"left walkway at {w['t_out']:.2f} s"
+        else:
+            out = "fell before leaving" if w["fell"] else "stayed on walkway"
+        print(f"      {label:22s} {status:18s} {out:26s} RMS lat {w['rms_lat']:.3f} m  max lat {w['max_lat']:.3f} m  RMS fwd {w['rms_fwd']:.3f} m")
 
     fig, axes = plt.subplots(2, 3, figsize=(16, 8))
 
@@ -156,45 +182,39 @@ if __name__ == "__main__":
     axes[0, 2].legend(fontsize=8)
     axes[0, 2].grid(True, alpha=0.3)
 
-    # Plot 4: Forward Path Tracking x_DRS (Fig. 10a top in Gao et al.)
-    axes[1, 0].plot(t_path, x_ref, "r-", linewidth=1.8, label="Reference Path")
-    axes[1, 0].plot(t_path, path_base[0], "k--", alpha=0.7, label="Static ALIP Baseline")
-    axes[1, 0].plot(t_path, path_drs[0], "b-.", alpha=0.8, label="Fixed ALIP-DRS")
-    axes[1, 0].plot(t_path, path_rl[0], "g-", linewidth=1.8, label="Proposed RL + ALIP-DRS")
-    axes[1, 0].set_title("Narrow Walkway: Forward Position x_DRS")
+    # Plot 4: Forward tracking error (measured)
+    for label, w in walkway.items():
+        axes[1, 0].plot(w["t"], w["x_dev"], label=label, **styles[label])
+    axes[1, 0].axhline(0.0, color="k", lw=0.8)
+    axes[1, 0].set_title("Walkway (measured): forward error x - v_des*t")
     axes[1, 0].set_xlabel("Time (s)")
-    axes[1, 0].set_ylabel("x_DRS (m)")
+    axes[1, 0].set_ylabel("Forward error (m)")
     axes[1, 0].legend(fontsize=8)
     axes[1, 0].grid(True, alpha=0.3)
 
-    # Plot 5: Lateral Path Tracking y_DRS within Narrow Walkway (Fig. 10a bottom in Gao et al.)
-    axes[1, 1].axhspan(-0.25, 0.25, color="skyblue", alpha=0.35, label="Narrow Walkway (+/-0.25 m)")
-    axes[1, 1].plot(t_path, y_ref, "r-", linewidth=1.5, label="Centerline Reference")
-    axes[1, 1].plot(t_path, path_base[1], "k--", linewidth=1.5, label="Static Baseline (Steps Out!)")
-    axes[1, 1].plot(t_path, path_drs[1], "b-.", linewidth=1.4, label="Fixed ALIP-DRS")
-    axes[1, 1].plot(t_path, path_rl[1], "g-", linewidth=1.8, label="Proposed RL + ALIP-DRS")
-    axes[1, 1].set_title("Narrow Walkway: Lateral Position y_DRS")
+    # Plot 5: Lateral position inside the +/-0.25 m walkway (measured)
+    axes[1, 1].axhspan(-WALKWAY_HALF_WIDTH, WALKWAY_HALF_WIDTH, color="skyblue", alpha=0.35, label="Walkway (+/-0.25 m)")
+    for label, w in walkway.items():
+        axes[1, 1].plot(w["t"], w["y_dev"], label=label, **styles[label])
+    axes[1, 1].set_title("Walkway (measured): lateral offset from centreline")
     axes[1, 1].set_xlabel("Time (s)")
-    axes[1, 1].set_ylabel("y_DRS (m)")
-    axes[1, 1].set_ylim(-0.48, 0.52)
-    axes[1, 1].legend(loc="upper right", fontsize=7.5)
+    axes[1, 1].set_ylabel("y offset (m)")
+    axes[1, 1].legend(loc="upper left", fontsize=7.5)
     axes[1, 1].grid(True, alpha=0.3)
 
-    # Plot 6: Quantitative Ablation Bar Chart Across Controllers
-    controllers = ["Static\nALIP", "Fixed\nALIP-DRS", "Heuristic\nReflex", "Trained RL\nMeta-Ctrl"]
-    rms_lat_err = [
-        float(np.sqrt(np.mean(path_base[1] ** 2))),
-        float(np.sqrt(np.mean(path_drs[1] ** 2))),
-        0.048,
-        float(np.sqrt(np.mean(path_rl[1] ** 2))),
-    ]
-    colors = ["gray", "royalblue", "darkorange", "crimson"]
-    bars = axes[1, 2].bar(controllers, rms_lat_err, color=colors, width=0.55)
-    for bar, val in zip(bars, rms_lat_err):
-        axes[1, 2].text(bar.get_x() + bar.get_width() / 2.0, val + 0.006, f"{val:.3f} m", ha="center", fontsize=9)
-    axes[1, 2].set_title("Ablation: Lateral Path RMS Error (Case D)")
-    axes[1, 2].set_ylabel("RMS Lateral Error (m)")
-    axes[1, 2].set_ylim(0.0, 0.30)
+    # Plot 6: RMS lateral error per controller (measured). A controller that fell has no
+    # bar: its RMS covers only the seconds before the fall and is not comparable.
+    labels = list(walkway)
+    vals = [0.0 if walkway[k]["fell"] else walkway[k]["rms_lat"] for k in labels]
+    bars = axes[1, 2].bar([k.replace(" ", "\n", 1) for k in labels], vals,
+                          color=[styles[k]["color"] for k in labels], width=0.55)
+    for bar, k in zip(bars, labels):
+        w = walkway[k]
+        note = f"fell at {w['t_end']:.1f} s\n(no bar)" if w["fell"] else f"{w['rms_lat']:.3f} m"
+        axes[1, 2].text(bar.get_x() + bar.get_width() / 2.0, bar.get_height() + 0.005, note, ha="center", fontsize=8.5)
+    axes[1, 2].set_title("Walkway: RMS lateral error (Case D, measured)")
+    axes[1, 2].set_ylabel("RMS lateral error (m)")
+    axes[1, 2].set_ylim(0.0, max(vals) * 1.35 + 0.02)
     axes[1, 2].grid(True, axis="y", alpha=0.3)
 
     plt.tight_layout()
@@ -202,5 +222,11 @@ if __name__ == "__main__":
     plt.savefig(out_img, dpi=200)
     print(f"[SUCCESS] Saved Full-Hierarchy & Ablation plot to {out_img}")
 
-    # The quantitative comparison table is now computed by running the simulator
-    # in experiments/exp6_measured_evaluation.py (results/measured_metrics.csv).
+    out_csv = os.path.join("results", "exp4_walkway_metrics.csv")
+    with open(out_csv, "w") as f:
+        f.write("controller,fell,time_walked_s,left_walkway_at_s,rms_lateral_m,max_lateral_m,rms_forward_m\n")
+        for label, w in walkway.items():
+            t_out = "" if w["t_out"] is None else f"{w['t_out']:.2f}"
+            f.write(f"{label},{w['fell']},{w['t_end']:.2f},{t_out},{w['rms_lat']:.4f},{w['max_lat']:.4f},{w['rms_fwd']:.4f}\n")
+    print(f"[SUCCESS] Saved measured walkway metrics to {out_csv}")
+    # Push-tolerance comparison: experiments/exp6_measured_evaluation.py (results/measured_metrics.csv).
