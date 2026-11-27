@@ -137,6 +137,10 @@ def evaluate_policy_episode(
             fx_push = push_force_xy[0] if (push_time_window[0] <= t <= push_time_window[1]) else 0.0
             fy_push = push_force_xy[1] if (push_time_window[0] <= t <= push_time_window[1]) else 0.0
             pitch_s = pitch_rad * np.sin(pitch_w * t)
+            # Vertical deck heave (Cases E, F): in the deck frame an upward deck
+            # acceleration adds to gravity, so g_eff = g + z_ddot_WS. The planner is
+            # not told about heave; it only enters the true dynamics.
+            g_eff = g + surface.heave_acceleration(t)
 
             vx_rel = (x_state[1] - L_com[1]) / (m_true * H_curr) - dx_ws
             vy_rel = (-y_state[1] + L_com[0]) / (m_true * H_curr) - dy_ws
@@ -151,12 +155,12 @@ def evaluate_policy_episode(
                 theta_imu, theta_gyro, theta_target=theta_target
             )
 
-            payload_moment_y = unknown_payload_kg * g * 0.18
-            pitch_dist_y = m_true * g * H_curr * np.sin(pitch_s)
-            pitch_dist_x = -m_true * g * H_curr * 0.5 * np.sin(pitch_s)
+            payload_moment_y = unknown_payload_kg * g_eff * 0.18
+            pitch_dist_y = m_true * g_eff * H_curr * np.sin(pitch_s)
+            pitch_dist_x = -m_true * g_eff * H_curr * 0.5 * np.sin(pitch_s)
 
-            dLy_s = m_true * g * x_state[0] + tau_Ay + H_curr * fx_push + payload_moment_y + pitch_dist_y
-            dLx_s = -m_true * g * y_state[0] + tau_Ax - H_curr * fy_push + pitch_dist_x
+            dLy_s = m_true * g_eff * x_state[0] + tau_Ay + H_curr * fx_push + payload_moment_y + pitch_dist_y
+            dLx_s = -m_true * g_eff * y_state[0] + tau_Ax - H_curr * fy_push + pitch_dist_x
 
             x_state = x_state + dt * np.array([vx_rel, dLy_s])
             y_state = y_state + dt * np.array([vy_rel, dLx_s])

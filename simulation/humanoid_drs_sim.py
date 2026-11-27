@@ -83,7 +83,8 @@ class PerturbedHumanoidDRSSimulator:
                 dx_ws, dy_ws = self.actual_surface.velocity(t)
                 fx_push, fy_push, pitch_s = self.external_disturbance(t)
                 az_deck = getattr(self.actual_surface, "heave_acceleration", lambda _: 0.0)(t)
-                g_eff = g - az_deck
+                # Upward deck acceleration increases apparent gravity in the deck frame.
+                g_eff = g + az_deck
 
                 # Relative CoM velocities (Eq. 8 in Gao et al.)
                 vx_rel = (x_state[1] - L_com[1]) / (m_true * H_curr) - dx_ws
