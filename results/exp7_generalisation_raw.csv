@@ -1,0 +1,85 @@
+controller,seed,case,held_out_for_randomised_rl,max_push_survived_N,nopush_survival_rate
+Fixed ALIP-DRS,0,A,False,200,1.00
+Fixed ALIP-DRS,0,B,False,220,1.00
+Fixed ALIP-DRS,0,C,False,220,1.00
+Fixed ALIP-DRS,0,F,False,240,1.00
+Fixed ALIP-DRS,0,D,True,200,1.00
+Fixed ALIP-DRS,0,E,True,220,1.00
+Fixed ALIP-DRS,0,NONPERIODIC,True,220,1.00
+Hand-tuned,0,A,False,,0.05
+Hand-tuned,0,B,False,,0.00
+Hand-tuned,0,C,False,,0.00
+Hand-tuned,0,F,False,,0.00
+Hand-tuned,0,D,True,,0.00
+Hand-tuned,0,E,True,,0.00
+Hand-tuned,0,NONPERIODIC,True,,0.05
+RL-D-only,0,A,False,300,1.00
+RL-D-only,0,B,False,280,1.00
+RL-D-only,0,C,False,300,1.00
+RL-D-only,0,F,False,320,1.00
+RL-D-only,0,D,True,300,1.00
+RL-D-only,0,E,True,300,1.00
+RL-D-only,0,NONPERIODIC,True,300,1.00
+RL-D-only,1,A,False,280,1.00
+RL-D-only,1,B,False,280,1.00
+RL-D-only,1,C,False,300,1.00
+RL-D-only,1,F,False,300,1.00
+RL-D-only,1,D,True,280,1.00
+RL-D-only,1,E,True,300,1.00
+RL-D-only,1,NONPERIODIC,True,300,1.00
+RL-D-only,2,A,False,400,1.00
+RL-D-only,2,B,False,340,1.00
+RL-D-only,2,C,False,320,1.00
+RL-D-only,2,F,False,360,1.00
+RL-D-only,2,D,True,400,1.00
+RL-D-only,2,E,True,320,1.00
+RL-D-only,2,NONPERIODIC,True,320,1.00
+RL-D-only,3,A,False,360,1.00
+RL-D-only,3,B,False,320,1.00
+RL-D-only,3,C,False,340,0.95
+RL-D-only,3,F,False,340,1.00
+RL-D-only,3,D,True,360,1.00
+RL-D-only,3,E,True,320,1.00
+RL-D-only,3,NONPERIODIC,True,320,1.00
+RL-D-only,4,A,False,300,1.00
+RL-D-only,4,B,False,300,1.00
+RL-D-only,4,C,False,300,1.00
+RL-D-only,4,F,False,300,1.00
+RL-D-only,4,D,True,300,1.00
+RL-D-only,4,E,True,300,1.00
+RL-D-only,4,NONPERIODIC,True,300,1.00
+RL-randomised,0,A,False,300,1.00
+RL-randomised,0,B,False,300,1.00
+RL-randomised,0,C,False,320,1.00
+RL-randomised,0,F,False,320,1.00
+RL-randomised,0,D,True,300,1.00
+RL-randomised,0,E,True,320,1.00
+RL-randomised,0,NONPERIODIC,True,320,1.00
+RL-randomised,1,A,False,300,1.00
+RL-randomised,1,B,False,320,1.00
+RL-randomised,1,C,False,340,1.00
+RL-randomised,1,F,False,340,1.00
+RL-randomised,1,D,True,300,1.00
+RL-randomised,1,E,True,320,1.00
+RL-randomised,1,NONPERIODIC,True,340,1.00
+RL-randomised,2,A,False,300,1.00
+RL-randomised,2,B,False,340,1.00
+RL-randomised,2,C,False,340,1.00
+RL-randomised,2,F,False,340,1.00
+RL-randomised,2,D,True,300,1.00
+RL-randomised,2,E,True,320,1.00
+RL-randomised,2,NONPERIODIC,True,340,1.00
+RL-randomised,3,A,False,300,1.00
+RL-randomised,3,B,False,300,1.00
+RL-randomised,3,C,False,360,1.00
+RL-randomised,3,F,False,320,1.00
+RL-randomised,3,D,True,300,1.00
+RL-randomised,3,E,True,320,1.00
+RL-randomised,3,NONPERIODIC,True,320,1.00
+RL-randomised,4,A,False,300,1.00
+RL-randomised,4,B,False,300,1.00
+RL-randomised,4,C,False,320,1.00
+RL-randomised,4,F,False,320,1.00
+RL-randomised,4,D,True,300,1.00
+RL-randomised,4,E,True,300,1.00
+RL-randomised,4,NONPERIODIC,True,320,1.00

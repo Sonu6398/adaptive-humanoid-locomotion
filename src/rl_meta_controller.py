@@ -99,6 +99,8 @@ def evaluate_policy_episode(
     dt: float = 0.005,
     push_time_window: tuple[float, float] = (1.6, 1.7),
     use_drs_compensation: bool = True,
+    surface_delta_A: float = 0.0,
+    surface_delta_t: float = 0.0,
 ) -> dict:
     """
     Simulates one episode on a swaying, pitching support surface with impulsive push and payload.
@@ -110,7 +112,7 @@ def evaluate_policy_episode(
     """
     planner = ALIPDRSPlanner(mass=46.1, nom_height=0.9, nom_t_step=0.4, step_width=0.2)
     primitives = BiomechanicalRecoveryPrimitives(mass=46.1, nom_height=0.9)
-    surface = DynamicSupportSurface(case=case)
+    surface = DynamicSupportSurface(case=case, delta_A=surface_delta_A, delta_t=surface_delta_t)
 
     m_true = planner.m + unknown_payload_kg
     g = planner.g
@@ -245,12 +247,21 @@ def train_stochastic_policy_gradient(
     sigma: float = 0.04,
     lr: float = 0.08,
     randomize_push_timing: bool = True,
+    seed: int = 42,
+    scenario_fn=None,
+    scenarios_per_eval: int = 1,
 ):
     """
     Trains the high-level RL Meta-Controller using Stochastic Policy Gradient
     (Section IV-B of Yi et al., 2011) across multi-directional sway, pitch, and pushes.
+
+    scenario_fn(rng) -> dict of extra evaluate_policy_episode kwargs (e.g. case, payload,
+    surface_delta_A). If given, each iteration draws `scenarios_per_eval` scenarios and every
+    candidate is scored on the same ones (common random numbers); the reward is their mean.
+    With scenario_fn=None the behaviour is identical to the original single-scenario
+    (Case D) training.
     """
-    rng = np.random.default_rng(42)
+    rng = np.random.default_rng(seed)
     best_policy = RLMetaControllerPolicy()
     reward_history = []
 
@@ -261,8 +272,18 @@ def train_stochastic_policy_gradient(
         else:
             push_win = (1.6, 1.7)
 
-        base_eval = evaluate_policy_episode(best_policy, push_time_window=push_win)
-        reward_history.append(base_eval["reward"])
+        if scenario_fn is None:
+            scenarios = [{}]
+        else:
+            scenarios = [scenario_fn(rng) for _ in range(scenarios_per_eval)]
+
+        def score(policy):
+            return float(np.mean([
+                evaluate_policy_episode(policy, push_time_window=push_win, **sc)["reward"]
+                for sc in scenarios
+            ]))
+
+        reward_history.append(score(best_policy))
 
         epsilons = rng.normal(0.0, sigma, size=(pop_size, len(best_policy.theta)))
         rewards = np.zeros(pop_size)
@@ -270,8 +291,7 @@ def train_stochastic_policy_gradient(
         for i in range(pop_size):
             cand_policy = RLMetaControllerPolicy(best_policy.theta + epsilons[i])
             cand_policy.clip_params()
-            res = evaluate_policy_episode(cand_policy, push_time_window=push_win)
-            rewards[i] = res["reward"]
+            rewards[i] = score(cand_policy)
 
         std_r = np.std(rewards) + 1e-6
         adv = (rewards - np.mean(rewards)) / std_r
